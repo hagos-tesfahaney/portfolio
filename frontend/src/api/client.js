@@ -1,5 +1,7 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 const TOKEN_KEY = 'hagos_portfolio_token';
+const PORTFOLIO_SYNC_KEY = 'hagos_portfolio_updated_at';
+const PORTFOLIO_SYNC_CHANNEL = 'hagos_portfolio_updates';
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -8,6 +10,53 @@ export function getToken() {
 export function setToken(token) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function getCvDownloadUrl() {
+  return `${API_BASE}/about/cv/download`;
+}
+
+export function notifyPortfolioUpdated() {
+  const timestamp = String(Date.now());
+  try {
+    localStorage.setItem(PORTFOLIO_SYNC_KEY, timestamp);
+  } catch {
+    // Ignore storage errors in restricted browsing modes
+  }
+  if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel(PORTFOLIO_SYNC_CHANNEL);
+    channel.postMessage({ type: 'updated', timestamp });
+    channel.close();
+  }
+}
+
+export function subscribePortfolioUpdates(onUpdate) {
+  let channel = null;
+  if (typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel(PORTFOLIO_SYNC_CHANNEL);
+    channel.onmessage = () => onUpdate();
+  }
+
+  const handleStorage = (event) => {
+    if (event.key === PORTFOLIO_SYNC_KEY) {
+      onUpdate();
+    }
+  };
+
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      onUpdate();
+    }
+  };
+
+  window.addEventListener('storage', handleStorage);
+  document.addEventListener('visibilitychange', handleVisibility);
+
+  return () => {
+    if (channel) channel.close();
+    window.removeEventListener('storage', handleStorage);
+    document.removeEventListener('visibilitychange', handleVisibility);
+  };
 }
 
 export function resolveAssetUrl(url) {
