@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { AlertCircle, CheckCircle2, Mail, MapPin, Phone, Send } from 'lucide-react';
 import { api } from '../api/client';
+import { mapServerValidationErrors, validateContactForm } from '../utils/validation';
 import { GitHubIcon, LinkedInIcon } from './TechIcons';
 import styles from './ContactSection.module.css';
 
 export default function ContactSection({ settings }) {
   const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [status, setStatus] = useState({ type: '', text: '' });
   const [submitting, setSubmitting] = useState(false);
 
@@ -14,30 +16,46 @@ export default function ContactSection({ settings }) {
   const location = settings?.location || 'Addis Ababa, Ethiopia';
 
   const handleChange = (e) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: '' }));
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateContactForm(form);
+    if (!isValid) {
+      setFieldErrors(errors);
+      setStatus({ type: '', text: '' });
+      return;
+    }
+
     setSubmitting(true);
+    setFieldErrors({});
     setStatus({ type: '', text: '' });
 
     try {
-      const res = await api.submitContact(form);
+      const res = await api.submitContact(data);
       setStatus({
         type: 'success',
         text: res.message || 'Message sent successfully! I will get back to you soon.',
       });
       setForm({ name: '', email: '', subject: '', message: '' });
     } catch (err) {
-      const firstFieldError = err.errors?.[0]?.message;
-      setStatus({
-        type: 'error',
-        text:
-          firstFieldError ||
-          err.message ||
-          'Could not submit right now. Ensure the backend API & MySQL are running.',
-      });
+      const serverFieldErrors = mapServerValidationErrors(err);
+      if (Object.keys(serverFieldErrors).length > 0) {
+        setFieldErrors(serverFieldErrors);
+        setStatus({ type: '', text: '' });
+      } else {
+        setStatus({
+          type: 'error',
+          text:
+            err.message ||
+            'Could not submit right now. Ensure the backend API & MySQL are running.',
+        });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -122,7 +140,7 @@ export default function ContactSection({ settings }) {
             </div>
           </div>
 
-          <form className={styles.form} onSubmit={handleSubmit}>
+          <form className={styles.form} onSubmit={handleSubmit} noValidate>
             {status.text && (
               <div
                 className={`alert ${
@@ -146,10 +164,11 @@ export default function ContactSection({ settings }) {
                   name="name"
                   type="text"
                   placeholder="Abebe Kebede"
-                  required
+                  className={fieldErrors.name ? 'field-invalid' : ''}
                   value={form.name}
                   onChange={handleChange}
                 />
+                {fieldErrors.name && <span className="field-error">{fieldErrors.name}</span>}
               </div>
               <div className="field">
                 <label htmlFor="contact-email">Email Address</label>
@@ -158,10 +177,11 @@ export default function ContactSection({ settings }) {
                   name="email"
                   type="email"
                   placeholder="abebe@example.com"
-                  required
+                  className={fieldErrors.email ? 'field-invalid' : ''}
                   value={form.email}
                   onChange={handleChange}
                 />
+                {fieldErrors.email && <span className="field-error">{fieldErrors.email}</span>}
               </div>
             </div>
 
@@ -172,10 +192,11 @@ export default function ContactSection({ settings }) {
                 name="subject"
                 type="text"
                 placeholder="Full-stack web app / AI integration"
-                required
+                className={fieldErrors.subject ? 'field-invalid' : ''}
                 value={form.subject}
                 onChange={handleChange}
               />
+              {fieldErrors.subject && <span className="field-error">{fieldErrors.subject}</span>}
             </div>
 
             <div className="field">
@@ -184,11 +205,11 @@ export default function ContactSection({ settings }) {
                 id="contact-message"
                 name="message"
                 placeholder="Tell me about your project, timeline, and goals..."
-                required
-                minLength={10}
+                className={fieldErrors.message ? 'field-invalid' : ''}
                 value={form.message}
                 onChange={handleChange}
               />
+              {fieldErrors.message && <span className="field-error">{fieldErrors.message}</span>}
             </div>
 
             <div>

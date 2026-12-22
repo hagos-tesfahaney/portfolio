@@ -192,7 +192,7 @@ export const FALLBACK_PORTFOLIO = {
         'Virtual bookkeeping website for small and mid-size businesses covering monthly bookkeeping, catch-up & clean-up, P&L reports, and QuickBooks Online.',
       full_description:
         'Zoyel Bookkeeping is a production business website showcasing virtual financial management services: monthly transaction recording and bank reconciliations, catch-up and clean-up for historical backlogs, monthly P&L statements and balance sheets, and QuickBooks Online integration.',
-      category: 'Business Web',
+      category: 'Frontend',
       tech_stack: ['React', 'JavaScript', 'QuickBooks', 'Responsive UI'],
       image_url: '/images/project-zoyel.jpeg',
       live_url: 'https://zoyelbookkeeping.com/',
@@ -204,56 +204,6 @@ export const FALLBACK_PORTFOLIO = {
       ],
       is_featured: true,
       status: 'completed',
-    },
-  ],
-  experiences: [
-    {
-      id: 1,
-      role: 'Full-Stack Software Developer',
-      company: 'Independent & Freelance',
-      location: 'Remote',
-      employment_type: 'Full-time',
-      start_date: '2024-01-01',
-      end_date: null,
-      is_current: true,
-      description:
-        'Architecting and delivering full-stack web products and AI-enhanced internal tools for startups and small businesses.',
-      highlights: [
-        'Delivered end-to-end React, Node.js, Express, and MySQL platforms from database design to deployment.',
-        'Integrated LLM-powered search and summarization workflows using Python APIs.',
-        'Improved API reliability with Zod validation, centralized error handling, and JWT security.',
-      ],
-    },
-    {
-      id: 2,
-      role: 'Software Engineering Intern',
-      company: 'Abyssinia Digital Labs',
-      location: 'Addis Ababa, Ethiopia',
-      employment_type: 'Internship',
-      start_date: '2023-03-01',
-      end_date: '2023-12-15',
-      is_current: false,
-      description:
-        'Collaborated with a cross-functional engineering team to build responsive client portals and modernize REST endpoints.',
-      highlights: [
-        'Refactored legacy endpoints into layered services and repositories, cutting bug regressions.',
-        'Built reusable React UI components aligned with the team design system.',
-        'Optimized MySQL queries to reduce dashboard load times by 40%.',
-      ],
-    },
-  ],
-  educations: [
-    {
-      id: 1,
-      degree: 'B.Sc. in Computer Science / Software Engineering',
-      institution: 'Addis Ababa University',
-      location: 'Addis Ababa, Ethiopia',
-      field_of_study: 'Software Engineering & Artificial Intelligence',
-      start_year: 2020,
-      end_year: 2024,
-      grade: 'First Class Honors',
-      description:
-        'Focused on algorithms, database systems, distributed web architectures, and applied machine learning.',
     },
   ],
 };

@@ -1,9 +1,9 @@
 import { Download } from 'lucide-react';
-import { resolveAssetUrl } from '../api/client';
+import { getCvDownloadUrl } from '../api/client';
 import styles from './AboutSection.module.css';
 
 export default function AboutSection({ profile, focusAreas = [] }) {
-  const cvUrl = resolveAssetUrl(profile?.cv_url);
+  const hasUploadedCv = Boolean(profile?.cv_url);
 
   const handleCvFallback = () => {
     window.print();
@@ -22,12 +22,10 @@ export default function AboutSection({ profile, focusAreas = [] }) {
                 "I'm a developer who loves building useful software, exploring AI, and turning ideas into impactful digital products."}
             </p>
 
-            {cvUrl ? (
+            {hasUploadedCv ? (
               <a
-                href={cvUrl}
-                target="_blank"
-                rel="noreferrer"
-                download
+                href={getCvDownloadUrl()}
+                download={profile?.cv_filename || 'Hagos_Tesfahaney_CV.pdf'}
                 className="btn btn-dark"
               >
                 Download CV
