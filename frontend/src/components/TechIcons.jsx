@@ -1,50 +1,3 @@
-import {
-  Atom,
-  Braces,
-  Code2,
-  Container,
-  Cpu,
-  Database,
-  FileCode,
-  GitBranch,
-  Globe,
-  Laptop,
-  Layers,
-  Lightbulb,
-  Route,
-  Server,
-  Sparkles,
-  Terminal,
-  Webhook,
-  Zap,
-} from 'lucide-react';
-
-const ICON_MAP = {
-  Atom,
-  Braces,
-  Code2,
-  Container,
-  Cpu,
-  Database,
-  FileCode,
-  GitBranch,
-  Globe,
-  Laptop,
-  Layers,
-  Lightbulb,
-  Route,
-  Server,
-  Sparkles,
-  Terminal,
-  Webhook,
-  Zap,
-};
-
-export function DynamicIcon({ name, size = 24, strokeWidth = 1.8, className = '' }) {
-  const Icon = ICON_MAP[name] || Code2;
-  return <Icon size={size} strokeWidth={strokeWidth} className={className} />;
-}
-
 export function ReactLogo({ size = 38 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
@@ -94,21 +47,6 @@ export function NodeLogo({ size = 38 }) {
       >
         JS
       </text>
-    </svg>
-  );
-}
-
-export function PythonLogo({ size = 38 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      <path
-        d="M31.6 10C22.4 10 23 14 23 14V20H32.2V22H18.4C18.4 22 12 21.3 12 31C12 40.7 17.6 40.2 17.6 40.2H21.2V35C21.2 35 21 29.4 26.8 29.4H36C36 29.4 41.2 29.5 41.2 24.4V15.4C41.2 15.4 42 10 31.6 10ZM26.6 13.8C27.6 13.8 28.4 14.6 28.4 15.6C28.4 16.6 27.6 17.4 26.6 17.4C25.6 17.4 24.8 16.6 24.8 15.6C24.8 14.6 25.6 13.8 26.6 13.8Z"
-        fill="#3776AB"
-      />
-      <path
-        d="M32.4 54C41.6 54 41 50 41 50V44H31.8V42H45.6C45.6 42 52 42.7 52 33C52 23.3 46.4 23.8 46.4 23.8H42.8V29C42.8 29 43 34.6 37.2 34.6H28C28 34.6 22.8 34.5 22.8 39.6V48.6C22.8 48.6 22 54 32.4 54ZM37.4 50.2C36.4 50.2 35.6 49.4 35.6 48.4C35.6 47.4 36.4 46.6 37.4 46.6C38.4 46.6 39.2 47.4 39.2 48.4C39.2 49.4 38.4 50.2 37.4 50.2Z"
-        fill="#FFD43B"
-      />
     </svg>
   );
 }
