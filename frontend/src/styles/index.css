@@ -147,8 +147,30 @@ img {
   align-items: center;
 }
 
-.brand-dot {
-  color: var(--accent-blue);
+.brand-logo-img {
+  width: 46px;
+  height: 46px;
+  padding: 8px;
+  border-radius: 50%;
+  display: block;
+  object-fit: contain;
+  background: radial-gradient(circle at 30% 25%, #ffffff 0%, #eaf1fe 100%);
+  border: 1.5px solid rgba(37, 99, 235, 0.28);
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.brand-logo:hover .brand-logo-img {
+  transform: translateY(-1px) scale(1.05);
+  border-color: var(--accent-blue);
+  box-shadow: 0 10px 22px -6px rgba(37, 99, 235, 0.42);
+}
+
+[data-theme='dark'] .brand-logo-img {
+  background: radial-gradient(circle at 30% 25%, #2e394b 0%, #1d2534 100%);
+  border-color: rgba(79, 142, 247, 0.38);
+  box-shadow: 0 6px 18px -6px rgba(79, 142, 247, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  filter: drop-shadow(0 0 8px rgba(79, 142, 247, 0.32));
 }
 
 /* Shared Buttons */
@@ -396,6 +418,26 @@ img {
 .field textarea {
   resize: vertical;
   min-height: 125px;
+}
+
+.field .field-invalid {
+  border-color: #dc2626;
+}
+
+.field .field-invalid:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.field-error {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #dc2626;
+  line-height: 1.35;
+}
+
+[data-theme='dark'] .field-error {
+  color: #f87171;
 }
 
 .alert {
