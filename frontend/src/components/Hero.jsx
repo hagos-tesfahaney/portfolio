@@ -1,16 +1,15 @@
-import { ArrowRight, Mail, Sparkles } from 'lucide-react';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import { resolveAssetUrl } from '../api/client';
-import { GitHubIcon, LinkedInIcon, MySqlLogo, NodeLogo, ReactLogo } from './TechIcons';
+import { MySqlLogo, NodeLogo, ReactLogo } from './TechIcons';
 import styles from './Hero.module.css';
 
-export default function Hero({ profile, settings }) {
+export default function Hero({ profile }) {
   const fullName = profile?.full_name || 'Hagos Tesfahaney';
   const nameParts = fullName.trim().split(' ');
   const firstName = nameParts[0] || 'Hagos';
   const lastName = nameParts.slice(1).join(' ');
 
-  const portraitSrc = resolveAssetUrl(profile?.profile_image_url) || '/images/hagos-portrait.jpeg';
-  const email = settings?.contact_email || 'hagoskebedom2002@gmail.com';
+  const portraitSrc = resolveAssetUrl(profile?.profile_image_url) || '/images/hagos-portrait.jpg';
 
   return (
     <section id="home" className={styles.hero}>
@@ -21,13 +20,6 @@ export default function Hero({ profile, settings }) {
             <span className={styles.nameFirst}>{firstName}</span>{' '}
             {lastName && <span className={styles.nameLast}>{lastName}</span>}
           </p>
-
-          {/* <h1 className={styles.title}>
-            {profile?.headline_prefix || 'Building digital experiences through'}{' '}
-            <span className={styles.titleAccent}>
-              {profile?.headline_highlight || 'code & AI.'}
-            </span>
-          </h1> */}
 
           <p className={styles.subtitle}>
             {profile?.short_bio ||
@@ -41,38 +33,6 @@ export default function Hero({ profile, settings }) {
             </a>
             <a href="#contact" className="btn btn-outline">
               Contact Me
-            </a>
-          </div>
-
-          <div className={styles.socials}>
-            {settings?.github_url && (
-              <a
-                href={settings.github_url}
-                target="_blank"
-                rel="noreferrer"
-                className={styles.socialBtn}
-                aria-label="GitHub profile"
-              >
-                <GitHubIcon size={22} />
-              </a>
-            )}
-            {settings?.linkedin_url && (
-              <a
-                href={settings.linkedin_url}
-                target="_blank"
-                rel="noreferrer"
-                className={`${styles.socialBtn} ${styles.socialAccent}`}
-                aria-label="LinkedIn profile"
-              >
-                <LinkedInIcon size={22} />
-              </a>
-            )}
-            <a
-              href={`mailto:${email}`}
-              className={`${styles.socialBtn} ${styles.socialAccent}`}
-              aria-label="Send email"
-            >
-              <Mail size={21} strokeWidth={2} />
             </a>
           </div>
         </div>

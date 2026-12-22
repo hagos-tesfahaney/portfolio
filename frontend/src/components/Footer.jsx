@@ -3,15 +3,13 @@ import styles from './Footer.module.css';
 
 export default function Footer({ settings }) {
   const brandName = settings?.brand_name || 'HAGOS.';
-  const brandClean = brandName.endsWith('.') ? brandName.slice(0, -1) : brandName;
 
   return (
     <footer className={styles.footer}>
       <div className="container">
         <div className={styles.inner}>
-          <a href="#home" className={`brand-logo ${styles.logo}`}>
-            {brandClean}
-            <span className="brand-dot">.</span>
+          <a href="#home" className={`brand-logo ${styles.logo}`} aria-label={brandName}>
+            <img src="/images/hagos-logo.png" alt={brandName} className="brand-logo-img" />
           </a>
 
           <div className={styles.links}>

@@ -2,12 +2,48 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  height: var(--nav-height);
   background: rgba(247, 245, 240, 0.88);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   transition: box-shadow 0.25s ease, border-color 0.25s ease;
   border-bottom: 1px solid transparent;
+}
+
+.topBar {
+  background: var(--accent-blue);
+  color: #ffffff;
+  padding: 7px 0;
+}
+
+.topBarInner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.topSocialLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: transparent;
+  color: #ffffff;
+  transition: transform 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
+}
+
+.topSocialLink:hover,
+.topSocialLink:focus-visible {
+  color: #ffffff;
+  opacity: 0.9;
+  transform: translateY(-1px) scale(1.06);
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.28));
+  outline: none;
+}
+
+.mainBar {
+  position: relative;
+  height: var(--nav-height);
 }
 
 :global([data-theme='dark']) .navbar {
