@@ -15,8 +15,25 @@ import {
   UserCircle2,
   Wrench,
 } from 'lucide-react';
-import { api, getToken, setToken } from '../api/client';
+import { api, getToken, notifyPortfolioUpdated, setToken } from '../api/client';
+import { formatEducationPeriod } from '../utils/date';
+import {
+  mapServerValidationErrors,
+  validateEducationForm,
+  validateExperienceForm,
+  validateFileUpload,
+  validateLoginForm,
+  validateProfileForm,
+  validateProjectForm,
+  validateSettingsForm,
+  validateSkillForm,
+} from '../utils/validation';
 import styles from './AdminPage.module.css';
+
+function FieldError({ error }) {
+  if (!error) return null;
+  return <span className="field-error">{error}</span>;
+}
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -36,9 +53,14 @@ export default function AdminPage() {
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   // Login state
-  const [credentials, setCredentials] = useState({ email: 'admin@hagos.dev', password: '' });
+  const [credentials, setCredentials] = useState({
+    email: 'hagoskebedom2002@gmail.com',
+    password: '',
+  });
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+  const [uploadingCv, setUploadingCv] = useState(false);
+  const [formErrors, setFormErrors] = useState({});
 
   // Dashboard state
   const [stats, setStats] = useState({ projects: 0, skills: 0, experiences: 0, unreadMessages: 0 });
@@ -66,6 +88,7 @@ export default function AdminPage() {
   const [skillForm, setSkillForm] = useState({
     name: '',
     category: 'Frontend',
+    description: '',
     proficiency: 85,
     icon: 'Code2',
     is_featured_hero: false,
@@ -85,8 +108,8 @@ export default function AdminPage() {
     institution: '',
     location: '',
     field_of_study: '',
-    start_year: 2020,
-    end_year: 2024,
+    start_date: '2024-01-01',
+    end_date: '',
     grade: '',
     description: '',
   });
@@ -143,17 +166,42 @@ export default function AdminPage() {
       .finally(() => setCheckingAuth(false));
   }, [loadAllData]);
 
+  const clearFieldError = (field) => {
+    if (formErrors[field]) {
+      setFormErrors((prev) => ({ ...prev, [field]: '' }));
+    }
+  };
+
+  const handleServerFormError = (err, fallbackMsg) => {
+    const serverErrors = mapServerValidationErrors(err);
+    if (Object.keys(serverErrors).length > 0) {
+      setFormErrors(serverErrors);
+      return;
+    }
+    flash('error', err.message || fallbackMsg);
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateLoginForm(credentials);
+    if (!isValid) {
+      setFormErrors(errors);
+      setLoginError('');
+      return;
+    }
+
     setLoggingIn(true);
+    setFormErrors({});
     setLoginError('');
     try {
-      const res = await api.login(credentials);
+      const res = await api.login(data);
       setToken(res.data.token);
       setUser(res.data.user);
       await loadAllData();
     } catch (err) {
-      setLoginError(err.message || 'Sign in failed. Ensure the API and MySQL are running.');
+      const serverErrors = mapServerValidationErrors(err);
+      if (Object.keys(serverErrors).length > 0) setFormErrors(serverErrors);
+      setLoginError(err.errors?.[0]?.message || err.message || 'Sign in failed. Ensure the API and MySQL are running.');
     } finally {
       setLoggingIn(false);
     }
@@ -162,18 +210,20 @@ export default function AdminPage() {
   const handleLogout = () => {
     setToken(null);
     setUser(null);
+    setFormErrors({});
   };
 
   const handleCreateProject = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateProjectForm(projectForm);
+    if (!isValid) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
     try {
-      await api.createProject({
-        ...projectForm,
-        tech_stack: projectForm.tech_stack
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean),
-      });
+      await api.createProject(data);
       setProjectForm({
         title: '',
         short_description: '',
@@ -187,49 +237,75 @@ export default function AdminPage() {
         status: 'completed',
       });
       await loadAllData();
+      notifyPortfolioUpdated();
       flash('success', 'Project created.');
     } catch (err) {
-      flash('error', err.errors?.[0]?.message || err.message);
+      handleServerFormError(err, 'Could not create project.');
     }
   };
 
   const handleProjectImageUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const fileErr = validateFileUpload(file, {
+      allowedExts: ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
+      maxSizeMb: 5,
+      label: 'cover image',
+    });
+    if (fileErr) {
+      flash('error', fileErr);
+      e.target.value = '';
+      return;
+    }
     try {
       const res = await api.uploadProjectImage(file);
       setProjectForm((prev) => ({ ...prev, image_url: res.data.image_url }));
       flash('success', 'Cover image uploaded.');
     } catch (err) {
       flash('error', err.message);
+    } finally {
+      e.target.value = '';
     }
   };
 
   const handleCreateSkill = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateSkillForm(skillForm);
+    if (!isValid) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
     try {
-      await api.createSkill({ ...skillForm, proficiency: Number(skillForm.proficiency) });
+      await api.createSkill(data);
       setSkillForm({
         name: '',
         category: 'Frontend',
+        description: '',
         proficiency: 85,
         icon: 'Code2',
         is_featured_hero: false,
       });
       await loadAllData();
+      notifyPortfolioUpdated();
       flash('success', 'Skill added.');
     } catch (err) {
-      flash('error', err.errors?.[0]?.message || err.message);
+      handleServerFormError(err, 'Could not add skill.');
     }
   };
 
   const handleCreateExperience = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateExperienceForm(expForm);
+    if (!isValid) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
     try {
-      await api.createExperience({
-        ...expForm,
-        end_date: expForm.is_current ? null : expForm.end_date || null,
-      });
+      await api.createExperience(data);
       setExpForm({
         role: '',
         company: '',
@@ -241,68 +317,105 @@ export default function AdminPage() {
         description: '',
       });
       await loadAllData();
+      notifyPortfolioUpdated();
       flash('success', 'Experience added.');
     } catch (err) {
-      flash('error', err.errors?.[0]?.message || err.message);
+      handleServerFormError(err, 'Could not add experience.');
     }
   };
 
   const handleCreateEducation = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateEducationForm(eduForm);
+    if (!isValid) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
     try {
-      await api.createEducation({
-        ...eduForm,
-        start_year: Number(eduForm.start_year),
-        end_year: eduForm.end_year ? Number(eduForm.end_year) : null,
-      });
+      await api.createEducation(data);
       setEduForm({
         degree: '',
         institution: '',
         location: '',
         field_of_study: '',
-        start_year: 2020,
-        end_year: 2024,
+        start_date: '2024-01-01',
+        end_date: '',
         grade: '',
         description: '',
       });
       await loadAllData();
+      notifyPortfolioUpdated();
       flash('success', 'Education entry added.');
     } catch (err) {
-      flash('error', err.errors?.[0]?.message || err.message);
+      handleServerFormError(err, 'Could not add education.');
     }
   };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateProfileForm(profile);
+    if (!isValid) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
     try {
-      await api.updateAbout(profile);
+      await api.updateAbout(data);
       await loadAllData();
+      notifyPortfolioUpdated();
       flash('success', 'Profile saved.');
     } catch (err) {
-      flash('error', err.message);
+      handleServerFormError(err, 'Could not save profile.');
     }
   };
 
   const handleUploadCv = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const fileErr = validateFileUpload(file, {
+      allowedExts: ['.pdf', '.doc', '.docx'],
+      maxSizeMb: 5,
+      label: 'CV file',
+    });
+    if (fileErr) {
+      flash('error', fileErr);
+      e.target.value = '';
+      return;
+    }
+
+    setUploadingCv(true);
     try {
       const res = await api.uploadCv(file);
       setProfile(res.data);
-      flash('success', 'CV uploaded successfully.');
+      notifyPortfolioUpdated();
+      flash('success', `CV uploaded: ${res.data?.cv_filename || file.name}`);
     } catch (err) {
-      flash('error', err.message);
+      flash('error', err.errors?.[0]?.message || err.message);
+    } finally {
+      setUploadingCv(false);
+      e.target.value = '';
     }
   };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
+    const { isValid, errors, data } = validateSettingsForm(settings);
+    if (!isValid) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
     try {
-      await api.updateSettings(settings);
+      await api.updateSettings(data);
       await loadAllData();
+      notifyPortfolioUpdated();
       flash('success', 'Site settings updated.');
     } catch (err) {
-      flash('error', err.message);
+      handleServerFormError(err, 'Could not update settings.');
     }
   };
 
@@ -319,8 +432,8 @@ export default function AdminPage() {
       <div className={styles.loginPage}>
         <div className={styles.loginCard}>
           <div style={{ marginBottom: 24 }}>
-            <Link to="/" className="brand-logo" style={{ marginBottom: 10 }}>
-              HAGOS<span className="brand-dot">.</span>
+            <Link to="/" className="brand-logo" style={{ marginBottom: 10 }} aria-label="HAGOS.">
+              <img src="/images/hagos-logo.png" alt="HAGOS." className="brand-logo-img" />
             </Link>
             <h1 style={{ fontSize: '1.5rem' }}>Portfolio Admin</h1>
             <p style={{ color: 'var(--ink-muted)', fontSize: '0.9rem', marginTop: 4 }}>
@@ -334,16 +447,20 @@ export default function AdminPage() {
             </div>
           )}
 
-          <form onSubmit={handleLogin} style={{ display: 'grid', gap: 14 }}>
+          <form onSubmit={handleLogin} noValidate style={{ display: 'grid', gap: 14 }}>
             <div className="field">
               <label htmlFor="admin-email">Email</label>
               <input
                 id="admin-email"
                 type="email"
-                required
+                className={formErrors.email ? 'field-invalid' : ''}
                 value={credentials.email}
-                onChange={(e) => setCredentials((p) => ({ ...p, email: e.target.value }))}
+                onChange={(e) => {
+                  setCredentials((p) => ({ ...p, email: e.target.value }));
+                  clearFieldError('email');
+                }}
               />
+              <FieldError error={formErrors.email} />
             </div>
 
             <div className="field">
@@ -351,11 +468,15 @@ export default function AdminPage() {
               <input
                 id="admin-password"
                 type="password"
-                required
                 placeholder="Enter admin password"
+                className={formErrors.password ? 'field-invalid' : ''}
                 value={credentials.password}
-                onChange={(e) => setCredentials((p) => ({ ...p, password: e.target.value }))}
+                onChange={(e) => {
+                  setCredentials((p) => ({ ...p, password: e.target.value }));
+                  clearFieldError('password');
+                }}
               />
+              <FieldError error={formErrors.password} />
             </div>
 
             <button
@@ -385,8 +506,8 @@ export default function AdminPage() {
   return (
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
-        <Link to="/" className={`brand-logo ${styles.sidebarLogo}`}>
-          HAGOS<span className="brand-dot">.</span>
+        <Link to="/" className={`brand-logo ${styles.sidebarLogo}`} aria-label="HAGOS.">
+          <img src="/images/hagos-logo.png" alt="HAGOS." className="brand-logo-img" />
         </Link>
 
         {TABS.map((tab) => {
@@ -396,7 +517,10 @@ export default function AdminPage() {
               key={tab.id}
               type="button"
               className={`${styles.navBtn} ${activeTab === tab.id ? styles.navBtnActive : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setFormErrors({});
+              }}
             >
               <Icon size={17} />
               <span>{tab.label}</span>
@@ -474,16 +598,20 @@ export default function AdminPage() {
 
         {activeTab === 'projects' && (
           <>
-            <form className={styles.card} onSubmit={handleCreateProject}>
+            <form className={styles.card} onSubmit={handleCreateProject} noValidate>
               <h3 style={{ marginBottom: 14 }}>Add New Project</h3>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Title</label>
                   <input
-                    required
+                    className={formErrors.title ? 'field-invalid' : ''}
                     value={projectForm.title}
-                    onChange={(e) => setProjectForm((p) => ({ ...p, title: e.target.value }))}
+                    onChange={(e) => {
+                      setProjectForm((p) => ({ ...p, title: e.target.value }));
+                      clearFieldError('title');
+                    }}
                   />
+                  <FieldError error={formErrors.title} />
                 </div>
                 <div className="field">
                   <label>Category</label>
@@ -502,35 +630,41 @@ export default function AdminPage() {
               <div className="field" style={{ marginBottom: 12 }}>
                 <label>Short Description</label>
                 <input
-                  required
+                  className={formErrors.short_description ? 'field-invalid' : ''}
                   value={projectForm.short_description}
-                  onChange={(e) =>
-                    setProjectForm((p) => ({ ...p, short_description: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setProjectForm((p) => ({ ...p, short_description: e.target.value }));
+                    clearFieldError('short_description');
+                  }}
                 />
+                <FieldError error={formErrors.short_description} />
               </div>
 
               <div className="field" style={{ marginBottom: 12 }}>
                 <label>Full Description</label>
                 <textarea
-                  required
+                  className={formErrors.full_description ? 'field-invalid' : ''}
                   value={projectForm.full_description}
-                  onChange={(e) =>
-                    setProjectForm((p) => ({ ...p, full_description: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setProjectForm((p) => ({ ...p, full_description: e.target.value }));
+                    clearFieldError('full_description');
+                  }}
                 />
+                <FieldError error={formErrors.full_description} />
               </div>
 
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Tech Stack (comma-separated)</label>
                   <input
-                    required
+                    className={formErrors.tech_stack ? 'field-invalid' : ''}
                     value={projectForm.tech_stack}
-                    onChange={(e) =>
-                      setProjectForm((p) => ({ ...p, tech_stack: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setProjectForm((p) => ({ ...p, tech_stack: e.target.value }));
+                      clearFieldError('tech_stack');
+                    }}
                   />
+                  <FieldError error={formErrors.tech_stack} />
                 </div>
                 <div className="field">
                   <label>Cover Image Upload</label>
@@ -542,18 +676,26 @@ export default function AdminPage() {
                 <div className="field">
                   <label>Live URL</label>
                   <input
+                    className={formErrors.live_url ? 'field-invalid' : ''}
                     value={projectForm.live_url}
-                    onChange={(e) => setProjectForm((p) => ({ ...p, live_url: e.target.value }))}
+                    onChange={(e) => {
+                      setProjectForm((p) => ({ ...p, live_url: e.target.value }));
+                      clearFieldError('live_url');
+                    }}
                   />
+                  <FieldError error={formErrors.live_url} />
                 </div>
                 <div className="field">
                   <label>GitHub URL</label>
                   <input
+                    className={formErrors.github_url ? 'field-invalid' : ''}
                     value={projectForm.github_url}
-                    onChange={(e) =>
-                      setProjectForm((p) => ({ ...p, github_url: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setProjectForm((p) => ({ ...p, github_url: e.target.value }));
+                      clearFieldError('github_url');
+                    }}
                   />
+                  <FieldError error={formErrors.github_url} />
                 </div>
               </div>
 
@@ -586,6 +728,7 @@ export default function AdminPage() {
                             try {
                               await api.deleteProject(p.id);
                               await loadAllData();
+                              notifyPortfolioUpdated();
                               flash('success', 'Project deleted.');
                             } catch (err) {
                               flash('error', err.message);
@@ -605,16 +748,20 @@ export default function AdminPage() {
 
         {activeTab === 'skills' && (
           <>
-            <form className={styles.card} onSubmit={handleCreateSkill}>
+            <form className={styles.card} onSubmit={handleCreateSkill} noValidate>
               <h3 style={{ marginBottom: 14 }}>Add Skill</h3>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Skill Name</label>
                   <input
-                    required
+                    className={formErrors.name ? 'field-invalid' : ''}
                     value={skillForm.name}
-                    onChange={(e) => setSkillForm((s) => ({ ...s, name: e.target.value }))}
+                    onChange={(e) => {
+                      setSkillForm((s) => ({ ...s, name: e.target.value }));
+                      clearFieldError('name');
+                    }}
                   />
+                  <FieldError error={formErrors.name} />
                 </div>
                 <div className="field">
                   <label>Category</label>
@@ -630,6 +777,19 @@ export default function AdminPage() {
                   </select>
                 </div>
               </div>
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label>Description</label>
+                <input
+                  placeholder="Functional components, hooks, state & props..."
+                  className={formErrors.description ? 'field-invalid' : ''}
+                  value={skillForm.description}
+                  onChange={(e) => {
+                    setSkillForm((s) => ({ ...s, description: e.target.value }));
+                    clearFieldError('description');
+                  }}
+                />
+                <FieldError error={formErrors.description} />
+              </div>
               <div className="form-row" style={{ marginBottom: 14 }}>
                 <div className="field">
                   <label>Proficiency ({skillForm.proficiency}%)</label>
@@ -637,18 +797,26 @@ export default function AdminPage() {
                     type="number"
                     min="1"
                     max="100"
+                    className={formErrors.proficiency ? 'field-invalid' : ''}
                     value={skillForm.proficiency}
-                    onChange={(e) =>
-                      setSkillForm((s) => ({ ...s, proficiency: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setSkillForm((s) => ({ ...s, proficiency: e.target.value }));
+                      clearFieldError('proficiency');
+                    }}
                   />
+                  <FieldError error={formErrors.proficiency} />
                 </div>
                 <div className="field">
                   <label>Icon Name (Lucide)</label>
                   <input
+                    className={formErrors.icon ? 'field-invalid' : ''}
                     value={skillForm.icon}
-                    onChange={(e) => setSkillForm((s) => ({ ...s, icon: e.target.value }))}
+                    onChange={(e) => {
+                      setSkillForm((s) => ({ ...s, icon: e.target.value }));
+                      clearFieldError('icon');
+                    }}
                   />
+                  <FieldError error={formErrors.icon} />
                 </div>
               </div>
               <button type="submit" className="btn btn-primary btn-sm">
@@ -680,6 +848,7 @@ export default function AdminPage() {
                             try {
                               await api.deleteSkill(s.id);
                               await loadAllData();
+                              notifyPortfolioUpdated();
                               flash('success', 'Skill deleted.');
                             } catch (err) {
                               flash('error', err.message);
@@ -699,24 +868,32 @@ export default function AdminPage() {
 
         {activeTab === 'experience' && (
           <>
-            <form className={styles.card} onSubmit={handleCreateExperience}>
+            <form className={styles.card} onSubmit={handleCreateExperience} noValidate>
               <h3 style={{ marginBottom: 14 }}>Add Experience</h3>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Role</label>
                   <input
-                    required
+                    className={formErrors.role ? 'field-invalid' : ''}
                     value={expForm.role}
-                    onChange={(e) => setExpForm((p) => ({ ...p, role: e.target.value }))}
+                    onChange={(e) => {
+                      setExpForm((p) => ({ ...p, role: e.target.value }));
+                      clearFieldError('role');
+                    }}
                   />
+                  <FieldError error={formErrors.role} />
                 </div>
                 <div className="field">
                   <label>Company</label>
                   <input
-                    required
+                    className={formErrors.company ? 'field-invalid' : ''}
                     value={expForm.company}
-                    onChange={(e) => setExpForm((p) => ({ ...p, company: e.target.value }))}
+                    onChange={(e) => {
+                      setExpForm((p) => ({ ...p, company: e.target.value }));
+                      clearFieldError('company');
+                    }}
                   />
+                  <FieldError error={formErrors.company} />
                 </div>
               </div>
               <div className="form-row" style={{ marginBottom: 12 }}>
@@ -724,26 +901,39 @@ export default function AdminPage() {
                   <label>Start Date</label>
                   <input
                     type="date"
-                    required
+                    className={formErrors.start_date ? 'field-invalid' : ''}
                     value={expForm.start_date}
-                    onChange={(e) => setExpForm((p) => ({ ...p, start_date: e.target.value }))}
+                    onChange={(e) => {
+                      setExpForm((p) => ({ ...p, start_date: e.target.value }));
+                      clearFieldError('start_date');
+                    }}
                   />
+                  <FieldError error={formErrors.start_date} />
                 </div>
                 <div className="field">
                   <label>Location</label>
                   <input
+                    className={formErrors.location ? 'field-invalid' : ''}
                     value={expForm.location}
-                    onChange={(e) => setExpForm((p) => ({ ...p, location: e.target.value }))}
+                    onChange={(e) => {
+                      setExpForm((p) => ({ ...p, location: e.target.value }));
+                      clearFieldError('location');
+                    }}
                   />
+                  <FieldError error={formErrors.location} />
                 </div>
               </div>
               <div className="field" style={{ marginBottom: 14 }}>
                 <label>Description</label>
                 <textarea
-                  required
+                  className={formErrors.description ? 'field-invalid' : ''}
                   value={expForm.description}
-                  onChange={(e) => setExpForm((p) => ({ ...p, description: e.target.value }))}
+                  onChange={(e) => {
+                    setExpForm((p) => ({ ...p, description: e.target.value }));
+                    clearFieldError('description');
+                  }}
                 />
+                <FieldError error={formErrors.description} />
               </div>
               <button type="submit" className="btn btn-primary btn-sm">
                 <Plus size={15} /> Add Experience
@@ -771,9 +961,14 @@ export default function AdminPage() {
                           type="button"
                           className="btn btn-danger btn-sm"
                           onClick={async () => {
-                            await api.deleteExperience(exp.id);
-                            await loadAllData();
-                            flash('success', 'Experience deleted.');
+                            try {
+                              await api.deleteExperience(exp.id);
+                              await loadAllData();
+                              notifyPortfolioUpdated();
+                              flash('success', 'Experience deleted.');
+                            } catch (err) {
+                              flash('error', err.message);
+                            }
                           }}
                         >
                           <Trash2 size={14} />
@@ -789,46 +984,126 @@ export default function AdminPage() {
 
         {activeTab === 'education' && (
           <>
-            <form className={styles.card} onSubmit={handleCreateEducation}>
-              <h3 style={{ marginBottom: 14 }}>Add Education</h3>
+            <form className={styles.card} onSubmit={handleCreateEducation} noValidate>
+              <h3 style={{ marginBottom: 14 }}>Add Education / Bootcamp / Certification</h3>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
-                  <label>Degree</label>
+                  <label>Program / Degree / Bootcamp Title</label>
                   <input
-                    required
+                    placeholder="e.g. Full-Stack Web Bootcamp or B.Sc. in Computer Science"
+                    className={formErrors.degree ? 'field-invalid' : ''}
                     value={eduForm.degree}
-                    onChange={(e) => setEduForm((p) => ({ ...p, degree: e.target.value }))}
+                    onChange={(e) => {
+                      setEduForm((p) => ({ ...p, degree: e.target.value }));
+                      clearFieldError('degree');
+                    }}
                   />
+                  <FieldError error={formErrors.degree} />
                 </div>
                 <div className="field">
-                  <label>Institution</label>
+                  <label>Type / Field of Study</label>
                   <input
-                    required
-                    value={eduForm.institution}
-                    onChange={(e) =>
-                      setEduForm((p) => ({ ...p, institution: e.target.value }))
-                    }
+                    list="education-types"
+                    placeholder="e.g. Bootcamp, Degree, Certificate, AI & ML"
+                    className={formErrors.field_of_study ? 'field-invalid' : ''}
+                    value={eduForm.field_of_study}
+                    onChange={(e) => {
+                      setEduForm((p) => ({ ...p, field_of_study: e.target.value }));
+                      clearFieldError('field_of_study');
+                    }}
                   />
+                  <datalist id="education-types">
+                    <option value="Bootcamp" />
+                    <option value="Degree" />
+                    <option value="Certification" />
+                    <option value="Course" />
+                    <option value="Software Engineering" />
+                  </datalist>
+                  <FieldError error={formErrors.field_of_study} />
                 </div>
               </div>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
-                  <label>Start Year</label>
+                  <label>Institution / Platform</label>
                   <input
-                    type="number"
-                    required
-                    value={eduForm.start_year}
-                    onChange={(e) => setEduForm((p) => ({ ...p, start_year: e.target.value }))}
+                    placeholder="e.g. Evangadi Tech or Addis Ababa University"
+                    className={formErrors.institution ? 'field-invalid' : ''}
+                    value={eduForm.institution}
+                    onChange={(e) => {
+                      setEduForm((p) => ({ ...p, institution: e.target.value }));
+                      clearFieldError('institution');
+                    }}
                   />
+                  <FieldError error={formErrors.institution} />
                 </div>
                 <div className="field">
-                  <label>End Year</label>
+                  <label>Location</label>
                   <input
-                    type="number"
-                    value={eduForm.end_year}
-                    onChange={(e) => setEduForm((p) => ({ ...p, end_year: e.target.value }))}
+                    placeholder="e.g. Online / Remote or Addis Ababa, Ethiopia"
+                    className={formErrors.location ? 'field-invalid' : ''}
+                    value={eduForm.location}
+                    onChange={(e) => {
+                      setEduForm((p) => ({ ...p, location: e.target.value }));
+                      clearFieldError('location');
+                    }}
                   />
+                  <FieldError error={formErrors.location} />
                 </div>
+              </div>
+              <div className="form-row" style={{ marginBottom: 12 }}>
+                <div className="field">
+                  <label>Start Date</label>
+                  <input
+                    type="date"
+                    className={formErrors.start_date ? 'field-invalid' : ''}
+                    value={eduForm.start_date}
+                    onChange={(e) => {
+                      setEduForm((p) => ({ ...p, start_date: e.target.value }));
+                      clearFieldError('start_date');
+                    }}
+                  />
+                  <FieldError error={formErrors.start_date} />
+                </div>
+                <div className="field">
+                  <label>End Date (leave blank if ongoing)</label>
+                  <input
+                    type="date"
+                    className={formErrors.end_date ? 'field-invalid' : ''}
+                    value={eduForm.end_date}
+                    onChange={(e) => {
+                      setEduForm((p) => ({ ...p, end_date: e.target.value }));
+                      clearFieldError('end_date');
+                    }}
+                  />
+                  <FieldError error={formErrors.end_date} />
+                </div>
+              </div>
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label>Grade / Credential (optional)</label>
+                <input
+                  placeholder="e.g. Certificate of Completion or First Class Honors"
+                  className={formErrors.grade ? 'field-invalid' : ''}
+                  value={eduForm.grade}
+                  onChange={(e) => {
+                    setEduForm((p) => ({ ...p, grade: e.target.value }));
+                    clearFieldError('grade');
+                  }}
+                />
+                <FieldError error={formErrors.grade} />
+              </div>
+              <div className="field" style={{ marginBottom: 14 }}>
+                <label>What I Learned (Description &amp; Takeaways)</label>
+                <textarea
+                  rows={4}
+                  placeholder="Describe what you learned (start lines with '-' for bullet points inside the Details popup)"
+                  className={formErrors.description ? 'field-invalid' : ''}
+                  value={eduForm.description}
+                  onChange={(e) => {
+                    setEduForm((p) => ({ ...p, description: e.target.value }));
+                    clearFieldError('description');
+                  }}
+                />
+                <FieldError error={formErrors.description} />
               </div>
               <button type="submit" className="btn btn-primary btn-sm">
                 <Plus size={15} /> Add Education
@@ -839,9 +1114,10 @@ export default function AdminPage() {
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th>Degree</th>
+                    <th>Program / Title</th>
+                    <th>Type / Field</th>
                     <th>Institution</th>
-                    <th>Years</th>
+                    <th>Dates</th>
                     <th />
                   </tr>
                 </thead>
@@ -849,18 +1125,22 @@ export default function AdminPage() {
                   {educations.map((edu) => (
                     <tr key={edu.id}>
                       <td style={{ fontWeight: 600 }}>{edu.degree}</td>
+                      <td>{edu.field_of_study || '—'}</td>
                       <td>{edu.institution}</td>
-                      <td>
-                        {edu.start_year}–{edu.end_year || 'Present'}
-                      </td>
+                      <td>{formatEducationPeriod(edu)}</td>
                       <td style={{ textAlign: 'right' }}>
                         <button
                           type="button"
                           className="btn btn-danger btn-sm"
                           onClick={async () => {
-                            await api.deleteEducation(edu.id);
-                            await loadAllData();
-                            flash('success', 'Education deleted.');
+                            try {
+                              await api.deleteEducation(edu.id);
+                              await loadAllData();
+                              notifyPortfolioUpdated();
+                              flash('success', 'Education deleted.');
+                            } catch (err) {
+                              flash('error', err.message);
+                            }
                           }}
                         >
                           <Trash2 size={14} />
@@ -879,8 +1159,14 @@ export default function AdminPage() {
             <div className={styles.card}>
               <h3 style={{ marginBottom: 10 }}>Upload CV / Resume (PDF/DOCX)</h3>
               <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
-                <Upload size={15} /> Upload New CV
-                <input type="file" hidden accept=".pdf,.doc,.docx" onChange={handleUploadCv} />
+                <Upload size={15} /> {uploadingCv ? 'Uploading CV...' : 'Upload New CV'}
+                <input
+                  type="file"
+                  hidden
+                  accept=".pdf,.doc,.docx"
+                  disabled={uploadingCv}
+                  onChange={handleUploadCv}
+                />
               </label>
               {profile.cv_filename && (
                 <p style={{ marginTop: 10, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
@@ -889,39 +1175,57 @@ export default function AdminPage() {
               )}
             </div>
 
-            <form className={styles.card} onSubmit={handleSaveProfile}>
+            <form className={styles.card} onSubmit={handleSaveProfile} noValidate>
               <h3 style={{ marginBottom: 14 }}>Hero &amp; About Profile</h3>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Full Name</label>
                   <input
+                    className={formErrors.full_name ? 'field-invalid' : ''}
                     value={profile.full_name || ''}
-                    onChange={(e) => setProfile((p) => ({ ...p, full_name: e.target.value }))}
+                    onChange={(e) => {
+                      setProfile((p) => ({ ...p, full_name: e.target.value }));
+                      clearFieldError('full_name');
+                    }}
                   />
+                  <FieldError error={formErrors.full_name} />
                 </div>
                 <div className="field">
                   <label>Hero Badge Text</label>
                   <input
+                    className={formErrors.hero_badge_text ? 'field-invalid' : ''}
                     value={profile.hero_badge_text || ''}
-                    onChange={(e) =>
-                      setProfile((p) => ({ ...p, hero_badge_text: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setProfile((p) => ({ ...p, hero_badge_text: e.target.value }));
+                      clearFieldError('hero_badge_text');
+                    }}
                   />
+                  <FieldError error={formErrors.hero_badge_text} />
                 </div>
               </div>
               <div className="field" style={{ marginBottom: 12 }}>
                 <label>Short Hero Bio</label>
                 <textarea
+                  className={formErrors.short_bio ? 'field-invalid' : ''}
                   value={profile.short_bio || ''}
-                  onChange={(e) => setProfile((p) => ({ ...p, short_bio: e.target.value }))}
+                  onChange={(e) => {
+                    setProfile((p) => ({ ...p, short_bio: e.target.value }));
+                    clearFieldError('short_bio');
+                  }}
                 />
+                <FieldError error={formErrors.short_bio} />
               </div>
               <div className="field" style={{ marginBottom: 14 }}>
                 <label>Extended About Bio</label>
                 <textarea
+                  className={formErrors.extended_bio ? 'field-invalid' : ''}
                   value={profile.extended_bio || ''}
-                  onChange={(e) => setProfile((p) => ({ ...p, extended_bio: e.target.value }))}
+                  onChange={(e) => {
+                    setProfile((p) => ({ ...p, extended_bio: e.target.value }));
+                    clearFieldError('extended_bio');
+                  }}
                 />
+                <FieldError error={formErrors.extended_bio} />
               </div>
               <button type="submit" className="btn btn-primary btn-sm">
                 Save Profile
@@ -982,9 +1286,13 @@ export default function AdminPage() {
                           type="button"
                           className="btn btn-danger btn-sm"
                           onClick={async () => {
-                            await api.deleteMessage(m.id);
-                            await loadAllData();
-                            flash('success', 'Message deleted.');
+                            try {
+                              await api.deleteMessage(m.id);
+                              await loadAllData();
+                              flash('success', 'Message deleted.');
+                            } catch (err) {
+                              flash('error', err.message);
+                            }
                           }}
                         >
                           <Trash2 size={14} />
@@ -1002,58 +1310,101 @@ export default function AdminPage() {
         )}
 
         {activeTab === 'settings' && (
-          <form className={styles.card} onSubmit={handleSaveSettings}>
+          <form className={styles.card} onSubmit={handleSaveSettings} noValidate>
             <h3 style={{ marginBottom: 14 }}>Site Settings</h3>
             <div className="form-row" style={{ marginBottom: 12 }}>
               <div className="field">
                 <label>Brand Name</label>
                 <input
+                  className={formErrors.brand_name ? 'field-invalid' : ''}
                   value={settings.brand_name || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, brand_name: e.target.value }))}
+                  onChange={(e) => {
+                    setSettings((s) => ({ ...s, brand_name: e.target.value }));
+                    clearFieldError('brand_name');
+                  }}
                 />
+                <FieldError error={formErrors.brand_name} />
               </div>
               <div className="field">
                 <label>Availability Pill Text</label>
                 <input
+                  className={formErrors.availability_text ? 'field-invalid' : ''}
                   value={settings.availability_text || ''}
-                  onChange={(e) =>
-                    setSettings((s) => ({ ...s, availability_text: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setSettings((s) => ({ ...s, availability_text: e.target.value }));
+                    clearFieldError('availability_text');
+                  }}
                 />
+                <FieldError error={formErrors.availability_text} />
               </div>
             </div>
             <div className="form-row" style={{ marginBottom: 12 }}>
               <div className="field">
                 <label>Contact Email</label>
                 <input
+                  type="email"
+                  className={formErrors.contact_email ? 'field-invalid' : ''}
                   value={settings.contact_email || ''}
-                  onChange={(e) =>
-                    setSettings((s) => ({ ...s, contact_email: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setSettings((s) => ({ ...s, contact_email: e.target.value }));
+                    clearFieldError('contact_email');
+                  }}
                 />
+                <FieldError error={formErrors.contact_email} />
               </div>
+              <div className="field">
+                <label>Contact Phone</label>
+                <input
+                  className={formErrors.contact_phone ? 'field-invalid' : ''}
+                  value={settings.contact_phone || ''}
+                  onChange={(e) => {
+                    setSettings((s) => ({ ...s, contact_phone: e.target.value }));
+                    clearFieldError('contact_phone');
+                  }}
+                />
+                <FieldError error={formErrors.contact_phone} />
+              </div>
+            </div>
+            <div className="form-row" style={{ marginBottom: 12 }}>
               <div className="field">
                 <label>Location</label>
                 <input
+                  className={formErrors.location ? 'field-invalid' : ''}
                   value={settings.location || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, location: e.target.value }))}
+                  onChange={(e) => {
+                    setSettings((s) => ({ ...s, location: e.target.value }));
+                    clearFieldError('location');
+                  }}
                 />
+                <FieldError error={formErrors.location} />
               </div>
             </div>
             <div className="form-row" style={{ marginBottom: 14 }}>
               <div className="field">
                 <label>GitHub URL</label>
                 <input
+                  type="url"
+                  className={formErrors.github_url ? 'field-invalid' : ''}
                   value={settings.github_url || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, github_url: e.target.value }))}
+                  onChange={(e) => {
+                    setSettings((s) => ({ ...s, github_url: e.target.value }));
+                    clearFieldError('github_url');
+                  }}
                 />
+                <FieldError error={formErrors.github_url} />
               </div>
               <div className="field">
                 <label>LinkedIn URL</label>
                 <input
+                  type="url"
+                  className={formErrors.linkedin_url ? 'field-invalid' : ''}
                   value={settings.linkedin_url || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, linkedin_url: e.target.value }))}
+                  onChange={(e) => {
+                    setSettings((s) => ({ ...s, linkedin_url: e.target.value }));
+                    clearFieldError('linkedin_url');
+                  }}
                 />
+                <FieldError error={formErrors.linkedin_url} />
               </div>
             </div>
             <button type="submit" className="btn btn-primary btn-sm">
