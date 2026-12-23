@@ -7,6 +7,7 @@ const pool = mysql.createPool({
   user: env.db.user,
   password: env.db.password,
   database: env.db.name,
+  ssl: env.isProduction ? { minVersion: 'TLSv1.2' } : undefined,
   charset: 'utf8mb4',
   allowPublicKeyRetrieval: env.db.allowPublicKeyRetrieval,
   waitForConnections: true,

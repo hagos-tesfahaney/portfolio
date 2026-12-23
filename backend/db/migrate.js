@@ -13,6 +13,7 @@ async function migrate() {
     port: env.db.port,
     user: env.db.user,
     password: env.db.password,
+    ssl: env.isProduction ? { minVersion: 'TLSv1.2' } : undefined,
     multipleStatements: true,
     charset: 'utf8mb4',
     allowPublicKeyRetrieval: env.db.allowPublicKeyRetrieval,
