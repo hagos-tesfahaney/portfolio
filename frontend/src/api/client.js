@@ -31,21 +31,39 @@ export function notifyPortfolioUpdated() {
 }
 
 export function subscribePortfolioUpdates(onUpdate) {
+  let lastHandledAt = 0;
+  try {
+    lastHandledAt = Number(localStorage.getItem(PORTFOLIO_SYNC_KEY) || 0);
+  } catch {
+    lastHandledAt = 0;
+  }
+
   let channel = null;
   if (typeof BroadcastChannel !== 'undefined') {
     channel = new BroadcastChannel(PORTFOLIO_SYNC_CHANNEL);
-    channel.onmessage = () => onUpdate();
+    channel.onmessage = () => {
+      lastHandledAt = Date.now();
+      onUpdate();
+    };
   }
 
   const handleStorage = (event) => {
     if (event.key === PORTFOLIO_SYNC_KEY) {
+      lastHandledAt = Number(event.newValue || Date.now());
       onUpdate();
     }
   };
 
   const handleVisibility = () => {
-    if (document.visibilityState === 'visible') {
-      onUpdate();
+    if (document.visibilityState !== 'visible') return;
+    try {
+      const updatedAt = Number(localStorage.getItem(PORTFOLIO_SYNC_KEY) || 0);
+      if (updatedAt > lastHandledAt) {
+        lastHandledAt = updatedAt;
+        onUpdate();
+      }
+    } catch {
+      // Ignore storage errors
     }
   };
 
