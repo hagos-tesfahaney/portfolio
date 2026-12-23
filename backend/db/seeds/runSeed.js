@@ -1,14 +1,17 @@
+
 const bcrypt = require('bcryptjs');
 const { pool, closePool } = require('../database');
 const env = require('../../config/env');
 
 async function seed() {
   const connection = await pool.getConnection();
+
   try {
     console.log('🌱 Seeding database...');
 
     // 1. Admin account
     const passwordHash = await bcrypt.hash(env.adminSeed.password, 12);
+
     await connection.execute(
       `INSERT INTO admins (name, email, password_hash, role)
        VALUES (?, ?, ?, 'admin')
@@ -19,9 +22,10 @@ async function seed() {
     // 2. About profile
     await connection.execute(
       `INSERT INTO about_profile (
-        id, greeting, full_name, hero_badge_text, headline_prefix, headline_highlight,
-        short_bio, about_heading, about_summary, extended_bio, cv_url, cv_filename,
-        profile_image_url, location, years_experience, projects_completed, technologies_used
+        id, greeting, full_name, hero_badge_text, headline_prefix,
+        headline_highlight, short_bio, about_heading, about_summary,
+        extended_bio, cv_url, cv_filename, profile_image_url, location,
+        years_experience, projects_completed, technologies_used
       ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE id = id`,
       [
@@ -44,24 +48,44 @@ async function seed() {
       ]
     );
 
-    // 3. Focus Areas (3 cards from mockup)
-    const [existingFocus] = await connection.execute('SELECT COUNT(*) AS count FROM focus_areas');
-    if (existingFocus[0].count === 0) {
+    // 3. Focus Areas
+    const [existingFocus] = await connection.execute(
+      'SELECT COUNT(*) AS count FROM focus_areas'
+    );
+
+    if (Number(existingFocus[0].count) === 0) {
       const focusAreas = [
-        ['Software Development', 'End-to-end web apps built with React, Node.js, and clean layered APIs.', 'Laptop', 1],
-        ['Artificial Intelligence', 'Integrating LLMs, semantic search, and Python ML pipelines into real products.', 'Cpu', 2],
-        ['Problem Solving', 'Turning complex business requirements into reliable, scalable digital tools.', 'Lightbulb', 3],
+        [
+          'Software Development',
+          'End-to-end web apps built with React, Node.js, and clean layered APIs.',
+          'Laptop',
+          1,
+        ],
+        [
+          'Artificial Intelligence',
+          'Integrating LLMs, semantic search, and Python ML pipelines into real products.',
+          'Cpu',
+          2,
+        ],
+        [
+          'Problem Solving',
+          'Turning complex business requirements into reliable, scalable digital tools.',
+          'Lightbulb',
+          3,
+        ],
       ];
+
       for (const area of focusAreas) {
         await connection.execute(
-          'INSERT INTO focus_areas (title, description, icon, sort_order, is_active) VALUES (?, ?, ?, ?, 1)',
+          `INSERT INTO focus_areas
+           (title, description, icon, sort_order, is_active)
+           VALUES (?, ?, ?, ?, 1)`,
           area
         );
       }
     }
 
     // 4. Skills
-    await connection.execute("DELETE FROM skills WHERE name IN ('Python', 'FastAPI', 'Docker')");
     const skills = [
       [
         'React',
@@ -92,7 +116,7 @@ async function seed() {
       ],
       [
         'JavaScript',
-        'Frontend',
+        'programming',
         'ES6+ syntax, closures, promises, DOM manipulation, fetch API, and modular code patterns.',
         95,
         'FileCode',
@@ -101,7 +125,7 @@ async function seed() {
       ],
       [
         'TypeScript',
-        'Frontend',
+        'programming',
         'Static typing, interfaces, generics, type narrowing, and safer full-stack codebases.',
         86,
         'Braces',
@@ -128,7 +152,7 @@ async function seed() {
       ],
       [
         'LLM Integration',
-        'AI & Data',
+        'Artificial intelligence',
         'Prompt engineering, API orchestration, context retrieval, structured outputs, and AI-assisted workflows.',
         85,
         'Sparkles',
@@ -145,23 +169,28 @@ async function seed() {
         9,
       ],
     ];
+
     for (const skill of skills) {
       await connection.execute(
-        `INSERT INTO skills (name, category, description, proficiency, icon, is_featured_hero, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           category = VALUES(category),
-           description = VALUES(description),
-           is_featured_hero = VALUES(is_featured_hero),
-           sort_order = VALUES(sort_order)`,
+        `INSERT INTO skills (
+          name, category, description, proficiency, icon,
+          is_featured_hero, sort_order
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          category = VALUES(category),
+          description = VALUES(description),
+          proficiency = VALUES(proficiency),
+          icon = VALUES(icon),
+          is_featured_hero = VALUES(is_featured_hero),
+          sort_order = VALUES(sort_order)`,
         skill
       );
     }
 
+    console.log('✅ Skills seeded.');
+
     // 5. Projects
-    await connection.execute(
-      "DELETE FROM projects WHERE slug IN ('insightrag-ai-knowledge-assistant', 'ledgerflow-commerce-revenue-hub', 'pulseops-api-workflow-monitor', 'hagos-ai-forum')"
-    );
     const projects = [
       {
         title: 'Evangadi Forum',
@@ -231,9 +260,11 @@ async function seed() {
     for (const project of projects) {
       await connection.execute(
         `INSERT INTO projects (
-          title, slug, short_description, full_description, category, tech_stack,
-          image_url, live_url, github_url, highlights, is_featured, status, sort_order
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          title, slug, short_description, full_description, category,
+          tech_stack, image_url, live_url, github_url, highlights,
+          is_featured, status, sort_order
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
           title = VALUES(title),
           short_description = VALUES(short_description),
@@ -262,9 +293,14 @@ async function seed() {
       );
     }
 
+    console.log('✅ Projects seeded.');
+
     // 6. Experiences
-    const [existingExp] = await connection.execute('SELECT COUNT(*) AS count FROM experiences');
-    if (existingExp[0].count === 0) {
+    const [existingExp] = await connection.execute(
+      'SELECT COUNT(*) AS count FROM experiences'
+    );
+
+    if (Number(existingExp[0].count) === 0) {
       const experiences = [
         [
           'Full-Stack Software Developer',
@@ -299,20 +335,25 @@ async function seed() {
           2,
         ],
       ];
+
       for (const exp of experiences) {
         await connection.execute(
           `INSERT INTO experiences (
-            role, company, location, employment_type, start_date, end_date,
-            is_current, description, highlights, sort_order
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            role, company, location, employment_type, start_date,
+            end_date, is_current, description, highlights, sort_order
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           exp
         );
       }
     }
 
     // 7. Education
-    const [existingEdu] = await connection.execute('SELECT COUNT(*) AS count FROM educations');
-    if (existingEdu[0].count === 0) {
+    const [existingEdu] = await connection.execute(
+      'SELECT COUNT(*) AS count FROM educations'
+    );
+
+    if (Number(existingEdu[0].count) === 0) {
       const educations = [
         [
           'B.Sc. in Computer Science / Software Engineering',
@@ -326,12 +367,14 @@ async function seed() {
           1,
         ],
       ];
+
       for (const edu of educations) {
         await connection.execute(
           `INSERT INTO educations (
-            degree, institution, location, field_of_study, start_year, end_year,
-            grade, description, sort_order
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            degree, institution, location, field_of_study, start_year,
+            end_year, grade, description, sort_order
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           edu
         );
       }
@@ -356,6 +399,7 @@ async function seed() {
       ['location', 'Addis Ababa, Ethiopia', 'contact'],
       ['footer_note', 'Designed & built with React, Node.js, and MySQL.', 'branding'],
     ];
+
     for (const [key, value, group] of settings) {
       await connection.execute(
         `INSERT INTO site_settings (setting_key, setting_value, setting_group)
