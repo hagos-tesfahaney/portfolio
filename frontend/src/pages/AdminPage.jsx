@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Pencil,
   Plus,
   Settings,
   Trash2,
@@ -35,6 +36,28 @@ function FieldError({ error }) {
   return <span className="field-error">{error}</span>;
 }
 
+const EMPTY_PROJECT_FORM = {
+  title: '',
+  short_description: '',
+  full_description: '',
+  category: 'Full-Stack',
+  tech_stack: 'React, Node.js, MySQL',
+  image_url: '',
+  live_url: '',
+  github_url: '',
+  is_featured: true,
+  status: 'completed',
+};
+
+const EMPTY_SKILL_FORM = {
+  name: '',
+  category: 'Frontend',
+  description: '',
+  proficiency: 85,
+  icon: 'Code2',
+  is_featured_hero: false,
+};
+
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'projects', label: 'Projects', icon: FolderGit2 },
@@ -61,6 +84,8 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [uploadingCv, setUploadingCv] = useState(false);
   const [formErrors, setFormErrors] = useState({});
+  const [pendingConfirm, setPendingConfirm] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   // Dashboard state
   const [stats, setStats] = useState({ projects: 0, skills: 0, experiences: 0, unreadMessages: 0 });
@@ -72,27 +97,11 @@ export default function AdminPage() {
   const [profile, setProfile] = useState(null);
   const [settings, setSettings] = useState({});
 
-  // Quick-create forms
-  const [projectForm, setProjectForm] = useState({
-    title: '',
-    short_description: '',
-    full_description: '',
-    category: 'Full-Stack',
-    tech_stack: 'React, Node.js, MySQL',
-    image_url: '',
-    live_url: '',
-    github_url: '',
-    is_featured: true,
-    status: 'completed',
-  });
-  const [skillForm, setSkillForm] = useState({
-    name: '',
-    category: 'Frontend',
-    description: '',
-    proficiency: 85,
-    icon: 'Code2',
-    is_featured_hero: false,
-  });
+  // Quick-create / edit forms
+  const [editingProjectId, setEditingProjectId] = useState(null);
+  const [editingSkillId, setEditingSkillId] = useState(null);
+  const [projectForm, setProjectForm] = useState(EMPTY_PROJECT_FORM);
+  const [skillForm, setSkillForm] = useState(EMPTY_SKILL_FORM);
   const [expForm, setExpForm] = useState({
     role: '',
     company: '',
@@ -211,9 +220,51 @@ export default function AdminPage() {
     setToken(null);
     setUser(null);
     setFormErrors({});
+    setPendingConfirm(null);
   };
 
-  const handleCreateProject = async (e) => {
+  const handleConfirmAction = async () => {
+    if (!pendingConfirm || confirming) return;
+    if (pendingConfirm.type === 'logout') {
+      handleLogout();
+      return;
+    }
+
+    setConfirming(true);
+    const { type, id } = pendingConfirm;
+    try {
+      if (type === 'project') {
+        await api.deleteProject(id);
+        if (editingProjectId === id) handleCancelEditProject();
+        flash('success', 'Project deleted.');
+      } else if (type === 'skill') {
+        await api.deleteSkill(id);
+        if (editingSkillId === id) handleCancelEditSkill();
+        flash('success', 'Skill deleted.');
+      } else if (type === 'experience') {
+        await api.deleteExperience(id);
+        flash('success', 'Experience deleted.');
+      } else if (type === 'education') {
+        await api.deleteEducation(id);
+        flash('success', 'Education deleted.');
+      } else if (type === 'message') {
+        await api.deleteMessage(id);
+        flash('success', 'Message deleted.');
+      }
+
+      setPendingConfirm(null);
+      await loadAllData();
+      if (type !== 'message') {
+        notifyPortfolioUpdated();
+      }
+    } catch (err) {
+      flash('error', err.message || 'Could not delete item.');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const handleSaveProject = async (e) => {
     e.preventDefault();
     const { isValid, errors, data } = validateProjectForm(projectForm);
     if (!isValid) {
@@ -223,25 +274,46 @@ export default function AdminPage() {
 
     setFormErrors({});
     try {
-      await api.createProject(data);
-      setProjectForm({
-        title: '',
-        short_description: '',
-        full_description: '',
-        category: 'Full-Stack',
-        tech_stack: 'React, Node.js, MySQL',
-        image_url: '',
-        live_url: '',
-        github_url: '',
-        is_featured: true,
-        status: 'completed',
-      });
+      const isEditing = Boolean(editingProjectId);
+      if (isEditing) {
+        await api.updateProject(editingProjectId, data);
+      } else {
+        await api.createProject(data);
+      }
+      setEditingProjectId(null);
+      setProjectForm(EMPTY_PROJECT_FORM);
       await loadAllData();
       notifyPortfolioUpdated();
-      flash('success', 'Project created.');
+      flash('success', isEditing ? 'Project updated.' : 'Project created.');
     } catch (err) {
-      handleServerFormError(err, 'Could not create project.');
+      handleServerFormError(err, 'Could not save project.');
     }
+  };
+
+  const handleEditProject = (project) => {
+    setEditingProjectId(project.id);
+    setFormErrors({});
+    setProjectForm({
+      title: project.title || '',
+      short_description: project.short_description || '',
+      full_description: project.full_description || '',
+      category: project.category || 'Full-Stack',
+      tech_stack: Array.isArray(project.tech_stack)
+        ? project.tech_stack.join(', ')
+        : project.tech_stack || '',
+      image_url: project.image_url || '',
+      live_url: project.live_url || '',
+      github_url: project.github_url || '',
+      is_featured: Boolean(project.is_featured),
+      status: project.status || 'completed',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCancelEditProject = () => {
+    setEditingProjectId(null);
+    setFormErrors({});
+    setProjectForm(EMPTY_PROJECT_FORM);
   };
 
   const handleProjectImageUpload = async (e) => {
@@ -268,7 +340,7 @@ export default function AdminPage() {
     }
   };
 
-  const handleCreateSkill = async (e) => {
+  const handleSaveSkill = async (e) => {
     e.preventDefault();
     const { isValid, errors, data } = validateSkillForm(skillForm);
     if (!isValid) {
@@ -278,21 +350,40 @@ export default function AdminPage() {
 
     setFormErrors({});
     try {
-      await api.createSkill(data);
-      setSkillForm({
-        name: '',
-        category: 'Frontend',
-        description: '',
-        proficiency: 85,
-        icon: 'Code2',
-        is_featured_hero: false,
-      });
+      const isEditing = Boolean(editingSkillId);
+      if (isEditing) {
+        await api.updateSkill(editingSkillId, data);
+      } else {
+        await api.createSkill(data);
+      }
+      setEditingSkillId(null);
+      setSkillForm(EMPTY_SKILL_FORM);
       await loadAllData();
       notifyPortfolioUpdated();
-      flash('success', 'Skill added.');
+      flash('success', isEditing ? 'Skill updated.' : 'Skill added.');
     } catch (err) {
-      handleServerFormError(err, 'Could not add skill.');
+      handleServerFormError(err, 'Could not save skill.');
     }
+  };
+
+  const handleEditSkill = (skill) => {
+    setEditingSkillId(skill.id);
+    setFormErrors({});
+    setSkillForm({
+      name: skill.name || '',
+      category: skill.category || 'Frontend',
+      description: skill.description || '',
+      proficiency: skill.proficiency ?? 85,
+      icon: skill.icon || 'Code2',
+      is_featured_hero: Boolean(skill.is_featured_hero),
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCancelEditSkill = () => {
+    setEditingSkillId(null);
+    setFormErrors({});
+    setSkillForm(EMPTY_SKILL_FORM);
   };
 
   const handleCreateExperience = async (e) => {
@@ -431,14 +522,8 @@ export default function AdminPage() {
     return (
       <div className={styles.loginPage}>
         <div className={styles.loginCard}>
-          <div style={{ marginBottom: 24 }}>
-            <Link to="/" className="brand-logo" style={{ marginBottom: 10 }} aria-label="HAGOS.">
-              <img src="/images/hagos-logo.png" alt="HAGOS." className="brand-logo-img" />
-            </Link>
+          <div style={{ marginBottom: 24, textAlign: 'center' }}>
             <h1 style={{ fontSize: '1.5rem' }}>Portfolio Admin</h1>
-            <p style={{ color: 'var(--ink-muted)', fontSize: '0.9rem', marginTop: 4 }}>
-              Sign in to manage projects, skills, experience, CV, and messages.
-            </p>
           </div>
 
           {loginError && (
@@ -537,7 +622,11 @@ export default function AdminPage() {
           <Link to="/" className={styles.navBtn}>
             <ArrowLeft size={17} /> View Site
           </Link>
-          <button type="button" className={styles.navBtn} onClick={handleLogout}>
+          <button
+            type="button"
+            className={styles.navBtn}
+            onClick={() => setPendingConfirm({ type: 'logout' })}
+          >
             <LogOut size={17} /> Sign Out
           </button>
         </div>
@@ -598,8 +687,10 @@ export default function AdminPage() {
 
         {activeTab === 'projects' && (
           <>
-            <form className={styles.card} onSubmit={handleCreateProject} noValidate>
-              <h3 style={{ marginBottom: 14 }}>Add New Project</h3>
+            <form className={styles.card} onSubmit={handleSaveProject} noValidate>
+              <h3 style={{ marginBottom: 14 }}>
+                {editingProjectId ? 'Edit Project' : 'Add New Project'}
+              </h3>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Title</label>
@@ -667,9 +758,26 @@ export default function AdminPage() {
                   <FieldError error={formErrors.tech_stack} />
                 </div>
                 <div className="field">
-                  <label>Cover Image Upload</label>
-                  <input type="file" accept="image/*" onChange={handleProjectImageUpload} />
+                  <label>Status</label>
+                  <select
+                    value={projectForm.status}
+                    onChange={(e) => setProjectForm((p) => ({ ...p, status: e.target.value }))}
+                  >
+                    <option value="completed">completed</option>
+                    <option value="in_progress">in_progress</option>
+                    <option value="archived">archived</option>
+                  </select>
                 </div>
+              </div>
+
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label>Cover Image Upload</label>
+                <input type="file" accept="image/*" onChange={handleProjectImageUpload} />
+                {projectForm.image_url && (
+                  <span style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
+                    Current image: {projectForm.image_url}
+                  </span>
+                )}
               </div>
 
               <div className="form-row" style={{ marginBottom: 14 }}>
@@ -699,9 +807,21 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary btn-sm">
-                <Plus size={15} /> Create Project
-              </button>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn-primary btn-sm">
+                  {editingProjectId ? <Pencil size={15} /> : <Plus size={15} />}
+                  {editingProjectId ? 'Save Changes' : 'Create Project'}
+                </button>
+                {editingProjectId && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={handleCancelEditProject}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className={styles.card}>
@@ -721,22 +841,28 @@ export default function AdminPage() {
                       <td>{p.category}</td>
                       <td>{p.status}</td>
                       <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={async () => {
-                            try {
-                              await api.deleteProject(p.id);
-                              await loadAllData();
-                              notifyPortfolioUpdated();
-                              flash('success', 'Project deleted.');
-                            } catch (err) {
-                              flash('error', err.message);
+                        <div style={{ display: 'inline-flex', gap: 8 }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            aria-label={`Edit ${p.title}`}
+                            title="Edit project"
+                            onClick={() => handleEditProject(p)}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            aria-label={`Delete ${p.title}`}
+                            title="Delete project"
+                            onClick={() =>
+                              setPendingConfirm({ type: 'project', id: p.id, label: p.title })
                             }
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -748,8 +874,10 @@ export default function AdminPage() {
 
         {activeTab === 'skills' && (
           <>
-            <form className={styles.card} onSubmit={handleCreateSkill} noValidate>
-              <h3 style={{ marginBottom: 14 }}>Add Skill</h3>
+            <form className={styles.card} onSubmit={handleSaveSkill} noValidate>
+              <h3 style={{ marginBottom: 14 }}>
+                {editingSkillId ? 'Edit Skill' : 'Add Skill'}
+              </h3>
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Skill Name</label>
@@ -819,9 +947,21 @@ export default function AdminPage() {
                   <FieldError error={formErrors.icon} />
                 </div>
               </div>
-              <button type="submit" className="btn btn-primary btn-sm">
-                <Plus size={15} /> Add Skill
-              </button>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn-primary btn-sm">
+                  {editingSkillId ? <Pencil size={15} /> : <Plus size={15} />}
+                  {editingSkillId ? 'Save Changes' : 'Add Skill'}
+                </button>
+                {editingSkillId && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={handleCancelEditSkill}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className={styles.card}>
@@ -841,22 +981,28 @@ export default function AdminPage() {
                       <td>{s.category}</td>
                       <td>{s.proficiency}%</td>
                       <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={async () => {
-                            try {
-                              await api.deleteSkill(s.id);
-                              await loadAllData();
-                              notifyPortfolioUpdated();
-                              flash('success', 'Skill deleted.');
-                            } catch (err) {
-                              flash('error', err.message);
+                        <div style={{ display: 'inline-flex', gap: 8 }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            aria-label={`Edit ${s.name}`}
+                            title="Edit skill"
+                            onClick={() => handleEditSkill(s)}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            aria-label={`Delete ${s.name}`}
+                            title="Delete skill"
+                            onClick={() =>
+                              setPendingConfirm({ type: 'skill', id: s.id, label: s.name })
                             }
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -960,16 +1106,15 @@ export default function AdminPage() {
                         <button
                           type="button"
                           className="btn btn-danger btn-sm"
-                          onClick={async () => {
-                            try {
-                              await api.deleteExperience(exp.id);
-                              await loadAllData();
-                              notifyPortfolioUpdated();
-                              flash('success', 'Experience deleted.');
-                            } catch (err) {
-                              flash('error', err.message);
-                            }
-                          }}
+                          aria-label={`Delete ${exp.role}`}
+                          title="Delete experience"
+                          onClick={() =>
+                            setPendingConfirm({
+                              type: 'experience',
+                              id: exp.id,
+                              label: `${exp.role} at ${exp.company}`,
+                            })
+                          }
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1132,16 +1277,15 @@ export default function AdminPage() {
                         <button
                           type="button"
                           className="btn btn-danger btn-sm"
-                          onClick={async () => {
-                            try {
-                              await api.deleteEducation(edu.id);
-                              await loadAllData();
-                              notifyPortfolioUpdated();
-                              flash('success', 'Education deleted.');
-                            } catch (err) {
-                              flash('error', err.message);
-                            }
-                          }}
+                          aria-label={`Delete ${edu.degree}`}
+                          title="Delete education"
+                          onClick={() =>
+                            setPendingConfirm({
+                              type: 'education',
+                              id: edu.id,
+                              label: edu.degree,
+                            })
+                          }
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1285,15 +1429,15 @@ export default function AdminPage() {
                         <button
                           type="button"
                           className="btn btn-danger btn-sm"
-                          onClick={async () => {
-                            try {
-                              await api.deleteMessage(m.id);
-                              await loadAllData();
-                              flash('success', 'Message deleted.');
-                            } catch (err) {
-                              flash('error', err.message);
-                            }
-                          }}
+                          aria-label={`Delete message ${m.subject}`}
+                          title="Delete message"
+                          onClick={() =>
+                            setPendingConfirm({
+                              type: 'message',
+                              id: m.id,
+                              label: m.subject || m.name,
+                            })
+                          }
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1413,6 +1557,58 @@ export default function AdminPage() {
           </form>
         )}
       </main>
+
+      {pendingConfirm && (
+        <div
+          className={styles.confirmBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-action-title"
+          onClick={() => {
+            if (!confirming) setPendingConfirm(null);
+          }}
+        >
+          <div className={styles.confirmBox} onClick={(e) => e.stopPropagation()}>
+            <h3 id="confirm-action-title" className={styles.confirmTitle}>
+              {pendingConfirm.type === 'logout' ? 'Confirm Sign Out' : 'Confirm Delete'}
+            </h3>
+            <p className={styles.confirmText}>
+              {pendingConfirm.type === 'logout' ? (
+                'Are you sure you want to sign out of the admin dashboard?'
+              ) : (
+                <>
+                  Are you sure you want to delete{' '}
+                  <strong>&ldquo;{pendingConfirm.label}&rdquo;</strong>?
+                </>
+              )}
+            </p>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={confirming}
+                onClick={() => setPendingConfirm(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`btn ${
+                  pendingConfirm.type === 'logout' ? 'btn-primary' : 'btn-danger'
+                } btn-sm`}
+                disabled={confirming}
+                onClick={handleConfirmAction}
+              >
+                {pendingConfirm.type === 'logout'
+                  ? 'Yes, Sign Out'
+                  : confirming
+                    ? 'Deleting...'
+                    : 'Yes, Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
